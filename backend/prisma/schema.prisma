@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SignatureMode {
+  none
+  html
+  image
+
+  @@map("signature_mode")
+}
+
+model Contact {
+  id             String  @id @default(uuid()) @db.Uuid
+  firstName      String
+  lastName       String?
+  salutation     String?
+  email          String  @unique
+  sector         String?
+  company        String?
+  location       String?
+  description    String?
+  isUnsubscribed Boolean @default(false)
+
+  auditLogs AuditLog[]
+
+  @@map("contacts")
+}
+
+model SmtpCredential {
+  id                String        @id @default(uuid()) @db.Uuid
+  name              String
+  host              String
+  port              Int
+  username          String
+  passwordEncrypted String
+  fromEmail         String
+  fromName          String?
+  signatureMode     SignatureMode @default(none) @map("signature_mode")
+  signatureHtml     String?       @map("signature_html")
+  isActive          Boolean       @default(true)
+
+  auditLogs      AuditLog[]
+  signatureImage SmtpSignatureImage?
+
+  @@map("smtp_credentials")
+}
+
+model SmtpSignatureImage {
+  smtpCredentialId String  @id @map("smtp_credential_id") @db.Uuid
+  content          Bytes
+  contentType      String  @map("content_type")
+  linkUrl          String? @map("link_url")
+
+  smtpCredential SmtpCredential @relation(fields: [smtpCredentialId], references: [id], onDelete: Cascade)
+
+  @@map("smtp_signature_images")
+}
+
+model MailSettings {
+  id          Int      @id @default(1)
+  closingText String?  @map("closing_text")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("mail_settings")
+}
+
+model AuditLog {
+  id               String   @id @default(uuid()) @db.Uuid
+  contactId        String?  @db.Uuid
+  recipientEmail   String?
+  smtpCredentialId String   @db.Uuid
+  subject          String
+  renderedContent  String
+  status           String // 'sent' | 'failed'
+  reason           String?
+  sentAt           DateTime @default(now())
+
+  contact        Contact?       @relation(fields: [contactId], references: [id])
+  smtpCredential SmtpCredential @relation(fields: [smtpCredentialId], references: [id])
+
+  @@map("audit_logs")
+}
