@@ -52,6 +52,12 @@ export function SettingsPage({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [closingText, setClosingText] = useState(mailSettings.closingText);
+  const [unsubscribeBaseUrl, setUnsubscribeBaseUrl] = useState(
+    mailSettings.unsubscribeBaseUrl
+  );
+  const [unsubscribeText, setUnsubscribeText] = useState(
+    mailSettings.unsubscribeText
+  );
   const [savingMailSettings, setSavingMailSettings] = useState(false);
   const [signatureAccount, setSignatureAccount] =
     useState<SignatureAccount | null>(null);
@@ -61,7 +67,13 @@ export function SettingsPage({
 
   useEffect(() => {
     setClosingText(mailSettings.closingText);
-  }, [mailSettings.closingText]);
+    setUnsubscribeBaseUrl(mailSettings.unsubscribeBaseUrl);
+    setUnsubscribeText(mailSettings.unsubscribeText);
+  }, [
+    mailSettings.closingText,
+    mailSettings.unsubscribeBaseUrl,
+    mailSettings.unsubscribeText,
+  ]);
 
   const change = (key: keyof SmtpForm, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -175,7 +187,11 @@ export function SettingsPage({
       await api<MailSettings>("/mail-settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ closingText }),
+        body: JSON.stringify({
+          closingText,
+          unsubscribeBaseUrl,
+          unsubscribeText,
+        }),
       });
       onChanged("Varsayılan bitiş metni kaydedildi.");
     } catch (requestError) {
@@ -241,6 +257,36 @@ export function SettingsPage({
               Bitiş metni <span>mail yazarken tek tıkla eklenir</span>
               <textarea rows={5} value={closingText} onChange={(event) => setClosingText(event.target.value)} placeholder={'Bu konuyu görüşmek için buradan toplantı saati seçebilirsiniz.\nİyi günler dileriz.'} />
             </label>
+            <section className="unsubscribe-settings" aria-labelledby="unsubscribe-settings-title">
+              <div>
+                <p className="eyebrow">Zorunlu ticari ileti footer'ı</p>
+                <h3 id="unsubscribe-settings-title">Abonelikten çıkma</h3>
+                <p>
+                  Her mailde kişiye özel bir bağlantı üretilir. Bu adres,
+                  backend'in <code>/unsubscribe/:token</code> endpoint'ine yönlenmelidir.
+                </p>
+              </div>
+              <label>
+                Public abonelikten çıkma adresi
+                <input
+                  required
+                  type="url"
+                  value={unsubscribeBaseUrl}
+                  onChange={(event) => setUnsubscribeBaseUrl(event.target.value)}
+                  placeholder="https://posta.firmaniz.com/unsubscribe"
+                />
+              </label>
+              <label>
+                Bağlantı metni <span>mailde tıklanabilir olarak görünür</span>
+                <input
+                  required
+                  value={unsubscribeText}
+                  onChange={(event) => setUnsubscribeText(event.target.value)}
+                  placeholder="Abonelikten çık"
+                  maxLength={500}
+                />
+              </label>
+            </section>
             <button className="primary-button" disabled={savingMailSettings}>
               {savingMailSettings ? "Kaydediliyor…" : "Bitiş metnini kaydet"}
             </button>

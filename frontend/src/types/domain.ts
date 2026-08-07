@@ -34,6 +34,8 @@ export type SmtpCredential = {
 
 export type MailSettings = {
   closingText: string;
+  unsubscribeBaseUrl: string;
+  unsubscribeText: string;
 };
 
 export type SendSummary = {

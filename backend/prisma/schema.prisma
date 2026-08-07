@@ -28,6 +28,7 @@ model Contact {
   isUnsubscribed Boolean @default(false)
 
   auditLogs AuditLog[]
+  unsubscribeEvents UnsubscribeEvent[]
 
   @@map("contacts")
 }
@@ -63,11 +64,25 @@ model SmtpSignatureImage {
 }
 
 model MailSettings {
-  id          Int      @id @default(1)
-  closingText String?  @map("closing_text")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id                 Int      @id @default(1)
+  closingText        String?  @map("closing_text")
+  unsubscribeBaseUrl String?  @map("unsubscribe_base_url")
+  unsubscribeText    String?  @map("unsubscribe_text")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
   @@map("mail_settings")
+}
+
+model UnsubscribeEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  contactId String   @map("contact_id") @db.Uuid
+  source    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId])
+  @@map("unsubscribe_events")
 }
 
 model AuditLog {

@@ -27,6 +27,8 @@ function App() {
   const [smtpCredentials, setSmtpCredentials] = useState<SmtpCredential[]>([]);
   const [mailSettings, setMailSettings] = useState<MailSettings>({
     closingText: "",
+    unsubscribeBaseUrl: "",
+    unsubscribeText: "Abonelikten çık",
   });
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);

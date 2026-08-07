@@ -26,6 +26,8 @@ export type SendMessageOptions = {
   cc?: string[];
   subject?: string;
   htmlContent?: string;
+  textContent?: string;
+  unsubscribeUrl?: string;
   attachments: MailAttachment[];
 };
 
@@ -51,6 +53,13 @@ export async function sendMessage(
     cc: options.cc?.length ? options.cc : undefined,
     subject: options.subject,
     html: options.htmlContent,
+    text: options.textContent,
+    list: options.unsubscribeUrl
+      ? { unsubscribe: options.unsubscribeUrl }
+      : undefined,
+    headers: options.unsubscribeUrl
+      ? { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
+      : undefined,
     attachments: options.attachments.map((attachment) => ({
       filename: attachment.filename,
       content: attachment.content,

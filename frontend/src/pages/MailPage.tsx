@@ -86,6 +86,10 @@ export function MailPage({
       activeSmtpCredentials[0],
     [activeSmtpCredentials, smtpCredentialId]
   );
+  const hasUnsubscribeSettings = Boolean(
+    mailSettings.unsubscribeBaseUrl.trim() &&
+      mailSettings.unsubscribeText.trim()
+  );
 
   useEffect(() => {
     if (
@@ -214,6 +218,13 @@ export function MailPage({
   ]);
 
   const send = async () => {
+    if (!hasUnsubscribeSettings) {
+      onError(
+        "Gönderimden önce Ayarlar bölümünde abonelikten çıkma adresini tanımlayın."
+      );
+      return;
+    }
+
     setSending(true);
     setResult(null);
     onError("");
@@ -279,6 +290,12 @@ export function MailPage({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (!hasUnsubscribeSettings) {
+      onError(
+        "Gönderimden önce Ayarlar bölümünde abonelikten çıkma adresini tanımlayın."
+      );
+      return;
+    }
     if (mode === "all") {
       setShowAllConfirmation(true);
       return;
@@ -383,6 +400,16 @@ export function MailPage({
           </small>
         </div>
 
+        {!hasUnsubscribeSettings && (
+          <div className="unsubscribe-status" role="status">
+            <strong>Gönderim kilitli</strong>
+            <small>
+              Ticari e-postalara zorunlu abonelikten çıkma bağlantısı eklemek
+              için Ayarlar bölümünü tamamlayın.
+            </small>
+          </div>
+        )}
+
         <div className="mode-tabs" role="tablist" aria-label="Alıcı seçimi">
           {(["all", "sectors", "contacts"] as RecipientMode[]).map((nextMode) => (
             <button
@@ -455,7 +482,7 @@ export function MailPage({
           />
         </label>
 
-        <button className="primary-button" disabled={sending} type="submit">
+        <button className="primary-button" disabled={sending || !hasUnsubscribeSettings} type="submit">
           {sending ? "Gönderiliyor…" : "Gönderimi başlat"}
         </button>
         {result && (

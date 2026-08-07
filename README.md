@@ -70,6 +70,12 @@ SMTP hesabı kaydedilirken backend önce DNS, TCP, TLS ve kimlik doğrulama bağ
 
 Ayarlar ekranında uygulama genelinde kullanılacak bir bitiş metni tanımlanabilir. Mail hazırlanırken bu metin tek tıkla gövdeye eklenip kaldırılabilir. Bitiş metni kullanıcı tarafından gövdeye eklenir; hesap imzası ise gönderim sırasında seçilen SMTP hesabına göre backend tarafından uygulanır.
 
+## Abonelikten çıkma
+
+Ticari e-posta gönderimi için **Ayarlar → Bitiş ve abonelikten çıkma** alanındaki public adres zorunludur. Bu adres, backend'in `GET` ve `POST /unsubscribe/:token` endpoint'ine HTTPS üzerinden yönlenmelidir. Her mail için contact'a bağlı, imzalı bir bağlantı üretilir; kullanıcı bağlantıyı onayladığında contact hemen gönderim dışı bırakılır ve ret olayı kaydedilir. Mailde görünen bağlantı metni de aynı ayarlar bölümünden özelleştirilebilir.
+
+Bu endpoint public olmalıdır; örneğin reverse proxy ile `https://posta.firmaniz.com/unsubscribe` adresini backend'e yönlendirebilirsiniz. Uygulama geçerli public adres tanımlanmadan ticari mail gönderimini başlatmaz.
+
 ## Production build
 
 Backend CommonJS olarak derlenir; böylece Prisma'nın ürettiği client koduyla Node'da uzantı çözümleme sorunu yaşanmaz.

@@ -2,6 +2,10 @@ import type { Transporter } from "nodemailer";
 import { ApiError } from "../common/ApiError";
 import { prisma } from "../database/prisma";
 import type { Prisma } from "../generated/prisma/client";
+import {
+  getMailSettings,
+  type MailSettings,
+} from "../mail-settings/mail-settings.service";
 import { createSmtpTransporter, sendMessage, type SmtpSettings } from "./mailer";
 import type { MailAttachment, SendMailInput } from "./mail.types";
 import { prepareSignature } from "./signature";
@@ -10,6 +14,7 @@ import {
   renderSubjectTemplate,
   type TemplateContact,
 } from "./template";
+import { prepareUnsubscribeFooter } from "./unsubscribe-footer";
 
 type Recipient = TemplateContact & {
   id: string;
@@ -23,12 +28,18 @@ type SendResult = {
   messageId?: string;
 };
 
+type RenderedRecipientMail = {
+  subject: string;
+  htmlContent: string;
+  textContent: string;
+  unsubscribeUrl: string;
+  inlineAttachments: MailAttachment[];
+};
+
 async function getRecipients(input: SendMailInput): Promise<Recipient[]> {
   const selection = input.recipientSelection;
 
-  if (!selection) {
-    return [];
-  }
+  if (!selection) return [];
 
   const conditions: Prisma.ContactWhereInput[] = [{ isUnsubscribed: false }];
 
@@ -42,10 +53,7 @@ async function getRecipients(input: SendMailInput): Promise<Recipient[]> {
 
   if (selection.excludeSectors?.length) {
     conditions.push({
-      OR: [
-        { sector: null },
-        { sector: { notIn: selection.excludeSectors } },
-      ],
+      OR: [{ sector: null }, { sector: { notIn: selection.excludeSectors } }],
     });
   }
 
@@ -54,9 +62,7 @@ async function getRecipients(input: SendMailInput): Promise<Recipient[]> {
   }
 
   return prisma.contact.findMany({
-    where: {
-      AND: conditions,
-    },
+    where: { AND: conditions },
     select: {
       id: true,
       firstName: true,
@@ -92,6 +98,34 @@ function getReason(error: unknown) {
   return error instanceof Error ? error.message : "Bilinmeyen gönderim hatası";
 }
 
+function renderRecipientMail(
+  input: SendMailInput,
+  smtpSettings: SmtpSettings & { id: string },
+  recipient: Recipient,
+  mailSettings: MailSettings
+): RenderedRecipientMail {
+  const subject = renderSubjectTemplate(input.subject ?? "", recipient);
+  const preparedSignature = prepareSignature(
+    input.htmlContent ?? "",
+    smtpSettings
+  );
+  const renderedHtml = renderHtmlTemplate(
+    preparedSignature.htmlContent,
+    recipient
+  );
+  const preparedFooter = prepareUnsubscribeFooter(
+    renderedHtml,
+    recipient.id,
+    mailSettings
+  );
+
+  return {
+    subject,
+    ...preparedFooter,
+    inlineAttachments: preparedSignature.inlineAttachments,
+  };
+}
+
 async function createAuditLog(
   recipient: Recipient,
   smtpCredentialId: string,
@@ -118,33 +152,33 @@ async function sendToRecipient(
   smtpSettings: SmtpSettings & { id: string },
   input: SendMailInput,
   attachments: MailAttachment[],
-  recipient: Recipient
+  recipient: Recipient,
+  mailSettings: MailSettings
 ): Promise<SendResult> {
-  const subject = renderSubjectTemplate(input.subject ?? "", recipient);
-  const preparedContent = prepareSignature(
-    input.htmlContent ?? "",
-    smtpSettings
-  );
-  const htmlContent = renderHtmlTemplate(
-    preparedContent.htmlContent,
-    recipient
+  const rendered = renderRecipientMail(
+    input,
+    smtpSettings,
+    recipient,
+    mailSettings
   );
 
   try {
     const info = await sendMessage(transporter, smtpSettings, {
       to: recipient.email,
       cc: input.cc,
-      subject,
-      htmlContent,
-      attachments: [...attachments, ...preparedContent.inlineAttachments],
+      subject: rendered.subject,
+      htmlContent: rendered.htmlContent,
+      textContent: rendered.textContent,
+      unsubscribeUrl: rendered.unsubscribeUrl,
+      attachments: [...attachments, ...rendered.inlineAttachments],
     });
 
     try {
       await createAuditLog(
         recipient,
         smtpSettings.id,
-        subject,
-        htmlContent,
+        rendered.subject,
+        rendered.htmlContent,
         "sent"
       );
     } catch (auditError) {
@@ -164,8 +198,8 @@ async function sendToRecipient(
       await createAuditLog(
         recipient,
         smtpSettings.id,
-        subject,
-        htmlContent,
+        rendered.subject,
+        rendered.htmlContent,
         "failed",
         reason
       );
@@ -192,6 +226,15 @@ export async function sendMailToContacts(
     return { total: 0, sent: 0, failed: 0, results: [] as SendResult[] };
   }
 
+  const mailSettings = await getMailSettings();
+
+  if (!mailSettings.unsubscribeBaseUrl) {
+    throw new ApiError(
+      400,
+      "Gönderimden önce Ayarlar bölümünde abonelikten çıkma adresini tanımlayın"
+    );
+  }
+
   const smtpSettings = await getSmtpSettings(input.smtpCredentialId);
 
   if (!smtpSettings) {
@@ -208,22 +251,19 @@ export async function sendMailToContacts(
     const reason = getReason(error);
     const results = await Promise.all(
       recipients.map(async (recipient) => {
-        const subject = renderSubjectTemplate(input.subject ?? "", recipient);
-        const preparedContent = prepareSignature(
-          input.htmlContent ?? "",
-          smtpSettings
-        );
-        const htmlContent = renderHtmlTemplate(
-          preparedContent.htmlContent,
-          recipient
+        const rendered = renderRecipientMail(
+          input,
+          smtpSettings,
+          recipient,
+          mailSettings
         );
 
         try {
           await createAuditLog(
             recipient,
             smtpSettings.id,
-            subject,
-            htmlContent,
+            rendered.subject,
+            rendered.htmlContent,
             "failed",
             reason
           );
@@ -246,7 +286,14 @@ export async function sendMailToContacts(
   try {
     const results = await Promise.all(
       recipients.map((recipient) =>
-        sendToRecipient(transporter, smtpSettings, input, attachments, recipient)
+        sendToRecipient(
+          transporter,
+          smtpSettings,
+          input,
+          attachments,
+          recipient,
+          mailSettings
+        )
       )
     );
 

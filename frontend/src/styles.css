@@ -107,6 +107,15 @@ textarea { resize: vertical; line-height: 1.5; }
 .contacts-layout, .settings-layout { display: grid; grid-template-columns: minmax(275px, .72fr) minmax(0, 1.5fr); gap: 18px; align-items: start; }
 .settings-form-column { display: grid; gap: 18px; }
 .mail-defaults-card .panel-heading { margin-bottom: 17px; }
+.unsubscribe-settings { margin: 2px 0 18px; padding: 16px; background: #edf2eb; border: 1px solid #d2ddd3; border-radius: 10px; }
+.unsubscribe-settings h3 { margin: 0; color: #234438; font-size: 16px; letter-spacing: -.025em; }
+.unsubscribe-settings > div > p:not(.eyebrow) { margin: 7px 0 15px; color: #667d70; font-size: 12px; line-height: 1.45; }
+.unsubscribe-settings code { color: #2d5948; font-size: 11px; }
+.unsubscribe-settings label:last-child { margin-bottom: 0; }
+.unsubscribe-status { margin: -6px 0 17px; padding: 10px 11px; color: #79561e; background: #f7efd8; border: 1px solid #e4d091; border-radius: 8px; }
+.unsubscribe-status strong, .unsubscribe-status small { display: block; }
+.unsubscribe-status strong { font-size: 11px; }
+.unsubscribe-status small { margin-top: 3px; font-size: 11px; line-height: 1.4; }
 .table-card { overflow: hidden; padding: 25px 0 0; }
 .table-card > .panel-heading { padding: 0 25px; }
 .stack-form { display: grid; }
