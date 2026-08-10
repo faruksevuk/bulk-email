@@ -1,4 +1,4 @@
-export type Page = "mail" | "contacts" | "audit" | "settings";
+export type Page = "mail" | "dispatch" | "contacts" | "audit" | "settings";
 
 export type Contact = {
   id: string;
@@ -42,6 +42,48 @@ export type SendSummary = {
   total: number;
   sent: number;
   failed: number;
+};
+
+export type MailGroupStatus =
+  | "queued" | "running" | "paused" | "cancelling" | "completed" | "cancelled" | "failed" | "preparing";
+
+export type MailBatch = {
+  id: string;
+  sequence: number;
+  status: string;
+  availableAt: string | null;
+  completedAt: string | null;
+  totalCount: number;
+  pendingCount: number;
+  processingCount: number;
+  sendingCount: number;
+  sentCount: number;
+  failedCount: number;
+  uncertainCount: number;
+  skippedCount: number;
+  cancelledCount: number;
+};
+
+export type MailGroup = {
+  id: string;
+  name: string;
+  status: MailGroupStatus;
+  totalCount: number;
+  pendingCount: number;
+  processingCount: number;
+  sendingCount: number;
+  sentCount: number;
+  failedCount: number;
+  uncertainCount: number;
+  skippedCount: number;
+  cancelledCount: number;
+  revision: number;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  updatedAt: string;
+  smtpCredential: Pick<SmtpCredential, "id" | "name" | "fromEmail">;
+  batches: MailBatch[];
 };
 
 export type Notice = {

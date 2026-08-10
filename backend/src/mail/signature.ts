@@ -1,9 +1,9 @@
-import type { MailAttachment } from "./mail.types";
+import type { MemoryMailAttachment } from "./mail.types";
 import type { SmtpSettings } from "./mailer";
 
 type PreparedContent = {
   htmlContent: string;
-  inlineAttachments: MailAttachment[];
+  inlineAttachments: MemoryMailAttachment[];
 };
 
 function appendHtml(content: string, signature: string) {

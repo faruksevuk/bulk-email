@@ -37,6 +37,7 @@ export async function createSmtpCredential(
         fromEmail: email,
         passwordEncrypted: encrypt(password),
         ...signatureData,
+        dispatchState: { create: {} },
       },
       select: smtpCredentialSafeSelect,
     })

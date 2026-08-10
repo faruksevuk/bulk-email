@@ -1,7 +1,6 @@
 import type { Transporter } from "nodemailer";
 import { ApiError } from "../common/ApiError";
 import { prisma } from "../database/prisma";
-import type { Prisma } from "../generated/prisma/client";
 import {
   getMailSettings,
   type MailSettings,
@@ -10,15 +9,14 @@ import { createSmtpTransporter, sendMessage, type SmtpSettings } from "./mailer"
 import type { MailAttachment, SendMailInput } from "./mail.types";
 import { prepareSignature } from "./signature";
 import {
+  getSelectedRecipients,
+  type SelectedRecipient,
+} from "./recipient-selection";
+import {
   renderHtmlTemplate,
   renderSubjectTemplate,
-  type TemplateContact,
 } from "./template";
 import { prepareUnsubscribeFooter } from "./unsubscribe-footer";
-
-type Recipient = TemplateContact & {
-  id: string;
-};
 
 type SendResult = {
   contactId: string;
@@ -35,47 +33,6 @@ type RenderedRecipientMail = {
   unsubscribeUrl: string;
   inlineAttachments: MailAttachment[];
 };
-
-async function getRecipients(input: SendMailInput): Promise<Recipient[]> {
-  const selection = input.recipientSelection;
-
-  if (!selection) return [];
-
-  const conditions: Prisma.ContactWhereInput[] = [{ isUnsubscribed: false }];
-
-  if (selection.mode === "sectors") {
-    conditions.push({ sector: { in: selection.sectors ?? [] } });
-  }
-
-  if (selection.mode === "contacts") {
-    conditions.push({ id: { in: selection.contactIds ?? [] } });
-  }
-
-  if (selection.excludeSectors?.length) {
-    conditions.push({
-      OR: [{ sector: null }, { sector: { notIn: selection.excludeSectors } }],
-    });
-  }
-
-  if (selection.excludeContactIds?.length) {
-    conditions.push({ id: { notIn: selection.excludeContactIds } });
-  }
-
-  return prisma.contact.findMany({
-    where: { AND: conditions },
-    select: {
-      id: true,
-      firstName: true,
-      lastName: true,
-      salutation: true,
-      email: true,
-      sector: true,
-      company: true,
-      location: true,
-      description: true,
-    },
-  });
-}
 
 async function getSmtpSettings(
   smtpCredentialId?: string
@@ -101,7 +58,7 @@ function getReason(error: unknown) {
 function renderRecipientMail(
   input: SendMailInput,
   smtpSettings: SmtpSettings & { id: string },
-  recipient: Recipient,
+  recipient: SelectedRecipient,
   mailSettings: MailSettings
 ): RenderedRecipientMail {
   const subject = renderSubjectTemplate(input.subject ?? "", recipient);
@@ -127,7 +84,7 @@ function renderRecipientMail(
 }
 
 async function createAuditLog(
-  recipient: Recipient,
+  recipient: SelectedRecipient,
   smtpCredentialId: string,
   subject: string,
   renderedContent: string,
@@ -152,7 +109,7 @@ async function sendToRecipient(
   smtpSettings: SmtpSettings & { id: string },
   input: SendMailInput,
   attachments: MailAttachment[],
-  recipient: Recipient,
+  recipient: SelectedRecipient,
   mailSettings: MailSettings
 ): Promise<SendResult> {
   const rendered = renderRecipientMail(
@@ -220,7 +177,9 @@ export async function sendMailToContacts(
   input: SendMailInput,
   attachments: MailAttachment[]
 ) {
-  const recipients = await getRecipients(input);
+  const recipients = input.recipientSelection
+    ? await getSelectedRecipients(input.recipientSelection)
+    : [];
 
   if (recipients.length === 0) {
     return { total: 0, sent: 0, failed: 0, results: [] as SendResult[] };

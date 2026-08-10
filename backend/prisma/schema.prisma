@@ -1,6 +1,7 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -15,6 +16,42 @@ enum SignatureMode {
   @@map("signature_mode")
 }
 
+enum MailGroupStatus {
+  preparing
+  queued
+  running
+  paused
+  cancelling
+  completed
+  cancelled
+  failed
+
+  @@map("mail_group_status")
+}
+
+enum MailBatchStatus {
+  pending
+  available
+  processing
+  completed
+  cancelled
+
+  @@map("mail_batch_status")
+}
+
+enum MailDeliveryStatus {
+  pending
+  processing
+  sending
+  sent
+  failed
+  uncertain
+  skipped
+  cancelled
+
+  @@map("mail_delivery_status")
+}
+
 model Contact {
   id             String  @id @default(uuid()) @db.Uuid
   firstName      String
@@ -27,7 +64,8 @@ model Contact {
   description    String?
   isUnsubscribed Boolean @default(false)
 
-  auditLogs AuditLog[]
+  auditLogs         AuditLog[]
+  mailDeliveries    MailDelivery[]
   unsubscribeEvents UnsubscribeEvent[]
 
   @@map("contacts")
@@ -47,6 +85,9 @@ model SmtpCredential {
   isActive          Boolean       @default(true)
 
   auditLogs      AuditLog[]
+  mailGroups     MailGroup[]
+  mailDeliveries MailDelivery[]
+  dispatchState  SmtpDispatchState?
   signatureImage SmtpSignatureImage?
 
   @@map("smtp_credentials")
@@ -100,4 +141,140 @@ model AuditLog {
   smtpCredential SmtpCredential @relation(fields: [smtpCredentialId], references: [id])
 
   @@map("audit_logs")
+}
+
+model MailGroup {
+  id                         String          @id @default(uuid()) @db.Uuid
+  name                       String
+  idempotencyKey             String          @unique @map("idempotency_key")
+  payloadHash                String          @map("payload_hash")
+  smtpCredentialId           String          @map("smtp_credential_id") @db.Uuid
+  subjectTemplate            String          @map("subject_template")
+  htmlTemplate               String          @map("html_template")
+  cc                         String[]        @default([])
+  unsubscribeBaseUrlSnapshot String          @map("unsubscribe_base_url_snapshot")
+  unsubscribeTextSnapshot    String          @map("unsubscribe_text_snapshot")
+  status                     MailGroupStatus @default(preparing)
+  totalCount                 Int             @default(0) @map("total_count")
+  pendingCount               Int             @default(0) @map("pending_count")
+  processingCount            Int             @default(0) @map("processing_count")
+  sendingCount               Int             @default(0) @map("sending_count")
+  sentCount                  Int             @default(0) @map("sent_count")
+  failedCount                Int             @default(0) @map("failed_count")
+  uncertainCount             Int             @default(0) @map("uncertain_count")
+  skippedCount               Int             @default(0) @map("skipped_count")
+  cancelledCount             Int             @default(0) @map("cancelled_count")
+  revision                   Int             @default(0)
+  createdAt                  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt                  DateTime?       @map("started_at") @db.Timestamptz(3)
+  completedAt                DateTime?       @map("completed_at") @db.Timestamptz(3)
+  updatedAt                  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  smtpCredential SmtpCredential        @relation(fields: [smtpCredentialId], references: [id], onDelete: Restrict)
+  batches        MailBatch[]
+  deliveries     MailDelivery[]
+  attachments    MailGroupAttachment[]
+
+  @@index([smtpCredentialId])
+  @@index([status, createdAt])
+  @@map("mail_groups")
+}
+
+model MailBatch {
+  id              String          @id @default(uuid()) @db.Uuid
+  mailGroupId     String          @map("mail_group_id") @db.Uuid
+  sequence        Int
+  availableAt     DateTime?       @map("available_at") @db.Timestamptz(3)
+  status          MailBatchStatus @default(pending)
+  totalCount      Int             @default(0) @map("total_count")
+  pendingCount    Int             @default(0) @map("pending_count")
+  processingCount Int             @default(0) @map("processing_count")
+  sendingCount    Int             @default(0) @map("sending_count")
+  sentCount       Int             @default(0) @map("sent_count")
+  failedCount     Int             @default(0) @map("failed_count")
+  uncertainCount  Int             @default(0) @map("uncertain_count")
+  skippedCount    Int             @default(0) @map("skipped_count")
+  cancelledCount  Int             @default(0) @map("cancelled_count")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt     DateTime?       @map("completed_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  mailGroup  MailGroup      @relation(fields: [mailGroupId], references: [id], onDelete: Cascade)
+  deliveries MailDelivery[]
+
+  @@unique([mailGroupId, sequence])
+  @@index([status, availableAt])
+  @@map("mail_batches")
+}
+
+model MailDelivery {
+  id                String             @id @default(uuid()) @db.Uuid
+  mailGroupId       String             @map("mail_group_id") @db.Uuid
+  mailBatchId       String             @map("mail_batch_id") @db.Uuid
+  smtpCredentialId  String             @map("smtp_credential_id") @db.Uuid
+  contactId         String?            @map("contact_id") @db.Uuid
+  recipientEmail    String             @map("recipient_email")
+  recipientSnapshot Json               @map("recipient_snapshot") @db.JsonB
+  recipientUnits    Int                @map("recipient_units")
+  status            MailDeliveryStatus @default(pending)
+  attemptCount      Int                @default(0) @map("attempt_count")
+  nextAttemptAt     DateTime           @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  leaseOwner        String?            @map("lease_owner")
+  leaseUntil        DateTime?          @map("lease_until") @db.Timestamptz(3)
+  messageId         String             @unique @map("message_id")
+  lastError         String?            @map("last_error")
+  lastAttemptAt     DateTime?          @map("last_attempt_at") @db.Timestamptz(3)
+  quotaCountedAt    DateTime?          @map("quota_counted_at") @db.Timestamptz(3)
+  sentAt            DateTime?          @map("sent_at") @db.Timestamptz(3)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  mailGroup      MailGroup      @relation(fields: [mailGroupId], references: [id], onDelete: Cascade)
+  mailBatch      MailBatch      @relation(fields: [mailBatchId], references: [id], onDelete: Cascade)
+  smtpCredential SmtpCredential @relation(fields: [smtpCredentialId], references: [id], onDelete: Restrict)
+  contact        Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@unique([mailGroupId, recipientEmail])
+  @@index([mailGroupId, createdAt, id])
+  @@index([mailBatchId, status])
+  @@index([smtpCredentialId, status, nextAttemptAt])
+  @@index([status, leaseUntil])
+  @@index([contactId])
+  @@index([smtpCredentialId, quotaCountedAt], where: { quotaCountedAt: { not: null } })
+  @@map("mail_deliveries")
+}
+
+model MailGroupAttachment {
+  id             String   @id @default(uuid()) @db.Uuid
+  mailGroupId    String   @map("mail_group_id") @db.Uuid
+  sequence       Int
+  filename       String
+  storageKey     String   @unique @map("storage_key")
+  contentType    String   @map("content_type")
+  sizeBytes      Int      @map("size_bytes")
+  checksumSha256 String   @map("checksum_sha256")
+  cid            String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  mailGroup MailGroup @relation(fields: [mailGroupId], references: [id], onDelete: Cascade)
+
+  @@unique([mailGroupId, sequence])
+  @@map("mail_group_attachments")
+}
+
+model SmtpDispatchState {
+  smtpCredentialId        String    @id @map("smtp_credential_id") @db.Uuid
+  leaseOwner              String?   @map("lease_owner")
+  leaseUntil              DateTime? @map("lease_until") @db.Timestamptz(3)
+  nextAvailableAt         DateTime  @default(now()) @map("next_available_at") @db.Timestamptz(3)
+  pausedUntil             DateTime? @map("paused_until") @db.Timestamptz(3)
+  pauseReason             String?   @map("pause_reason")
+  consecutiveFailureCount Int       @default(0) @map("consecutive_failure_count")
+  lastSentAt              DateTime? @map("last_sent_at") @db.Timestamptz(3)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  smtpCredential SmtpCredential @relation(fields: [smtpCredentialId], references: [id], onDelete: Cascade)
+
+  @@map("smtp_dispatch_states")
 }

@@ -22,7 +22,7 @@ import {
 import type {
   Contact,
   MailSettings,
-  SendSummary,
+  MailGroup,
   SmtpCredential,
 } from "../types/domain";
 import { plainTextToHtml } from "../utils/format";
@@ -33,7 +33,7 @@ type Props = {
   contacts: Contact[];
   smtpCredentials: SmtpCredential[];
   mailSettings: MailSettings;
-  onCompleted: (summary: SendSummary) => void;
+  onCompleted: (group: MailGroup) => void;
   onError: (message: string) => void;
 };
 
@@ -55,7 +55,7 @@ export function MailPage({
   const [htmlContent, setHtmlContent] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<SendSummary | null>(null);
+  const [result, setResult] = useState<MailGroup | null>(null);
   const [showAllConfirmation, setShowAllConfirmation] = useState(false);
   const [tokenTarget, setTokenTarget] = useState<TokenTarget>("htmlContent");
   const [dropTarget, setDropTarget] = useState<TokenTarget | null>(null);
@@ -64,6 +64,7 @@ export function MailPage({
     useState<string | null>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
   const htmlContentRef = useRef<HTMLTextAreaElement>(null);
+  const submissionKeyRef = useRef<string | null>(null);
 
   const sectors = useMemo(
     () =>
@@ -225,6 +226,10 @@ export function MailPage({
       return;
     }
 
+    if (!selectedSmtpCredential) {
+      onError("Gönderim için aktif bir SMTP hesabı seçin.");
+      return;
+    }
     setSending(true);
     setResult(null);
     onError("");
@@ -251,31 +256,27 @@ export function MailPage({
             };
 
     const formData = new FormData();
-    formData.append("recipientSelection", JSON.stringify(recipientSelection));
-    if (smtpCredentialId) {
-      formData.append("smtpCredentialId", smtpCredentialId);
-    }
-    if (cc.trim()) {
-      formData.append(
-        "cc",
-        JSON.stringify(
-          cc
-            .split(",")
-            .map((email) => email.trim())
-            .filter(Boolean)
-        )
-      );
-    }
-    formData.append("subject", subject);
-    formData.append("htmlContent", htmlContent);
+    const groupName = subject.trim() || `Gönderim · ${new Date().toLocaleString("tr-TR")}`;
+    formData.append("payload", JSON.stringify({
+      name: groupName,
+      smtpCredentialId: selectedSmtpCredential.id,
+      recipientSelection,
+      cc: cc.split(",").map((email) => email.trim()).filter(Boolean),
+      subject,
+      htmlContent,
+    }));
     files.forEach((file) => formData.append("attachments", file));
 
     try {
-      const response = await api<SendSummary>("/mails/send", {
+      const response = await api<MailGroup>("/mail-groups", {
         method: "POST",
         body: formData,
+        headers: {
+          "Idempotency-Key": submissionKeyRef.current ?? (submissionKeyRef.current = crypto.randomUUID()),
+        },
       });
       setResult(response);
+      submissionKeyRef.current = null;
       onCompleted(response);
     } catch (requestError) {
       onError(
@@ -483,11 +484,11 @@ export function MailPage({
         </label>
 
         <button className="primary-button" disabled={sending || !hasUnsubscribeSettings} type="submit">
-          {sending ? "Gönderiliyor…" : "Gönderimi başlat"}
+          {sending ? "Kuyruğa ekleniyor…" : "Güvenli gönderimi başlat"}
         </button>
         {result && (
           <p className="send-result">
-            {result.total} alıcı · {result.sent} başarılı · {result.failed} başarısız
+            {result.totalCount} alıcı güvenli gönderim kuyruğuna eklendi.
           </p>
         )}
       </aside>

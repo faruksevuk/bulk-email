@@ -48,15 +48,20 @@ Pop-Location
 
 ## Çalıştırma
 
-Backend ve frontend ayrı terminallerde başlatılır:
+Backend, frontend ve teslimat worker'ı ayrı terminallerde başlatılır:
 
 ```powershell
 npm run dev:backend
 npm run dev:frontend
+npm run worker --workspace backend
 ```
 
 - Frontend: `http://localhost:5173`
 - Backend: `http://localhost:4000`
+
+`worker` zorunludur: mail grupları API tarafında kuyruklanır, SMTP gönderimini
+worker yapar. Production'da API ile birlikte `npm run start:worker --workspace backend`
+komutunu da uzun ömürlü bir process olarak çalıştırın.
 
 Varsayılan frontend API adresi `http://localhost:4000`'dır. Farklı bir backend adresi için frontend klasöründe `VITE_API_BASE_URL` ayarlanabilir.
 
@@ -83,6 +88,7 @@ Backend CommonJS olarak derlenir; böylece Prisma'nın ürettiği client koduyla
 ```powershell
 npm run build
 npm run start --workspace backend
+npm run start:worker --workspace backend
 ```
 
 ## V0 özellikleri
@@ -94,6 +100,8 @@ npm run start --workspace backend
 - `{{firstName}}`, `{{company}}` gibi kişiselleştirme token'ları
 - Tek tıkla eklenebilen varsayılan bitiş metni
 - Her alıcı için audit kaydı
+- SMTP hesabı başına tekil teslimat, rastgele mail/batch gecikmeleri, saatlik ve günlük kota
+- Gönderim grubu durum ekranı, batch ilerlemesi, duraklatma, devam ettirme ve iptal
 
 ## Güvenlik notu
 

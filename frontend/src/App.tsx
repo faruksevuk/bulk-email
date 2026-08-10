@@ -3,6 +3,7 @@ import { NavItem } from "./components/layout/NavItem";
 import { AuditPage } from "./pages/AuditPage";
 import { ContactsPage } from "./pages/ContactsPage";
 import { MailPage } from "./pages/MailPage";
+import { DispatchPage } from "./pages/DispatchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { getAppData } from "./services/app-data.service";
 import type {
@@ -16,6 +17,7 @@ import type {
 
 const pageTitles: Record<Page, string> = {
   mail: "Yeni gönderim",
+  dispatch: "Gönderim akışı",
   contacts: "Contact'lar",
   audit: "Gönderim günlüğü",
   settings: "Gönderici ayarları",
@@ -85,6 +87,12 @@ function App() {
 
         <nav aria-label="Ana navigasyon">
           <NavItem
+            active={page === "dispatch"}
+            label="Gönderimler"
+            detail="Kuyruk ve durum"
+            onClick={() => setPage("dispatch")}
+          />
+          <NavItem
             active={page === "mail"}
             label="Mail"
             detail="Hazırla ve gönder"
@@ -139,22 +147,19 @@ function App() {
             contacts={contacts}
             smtpCredentials={smtpCredentials}
             mailSettings={mailSettings}
-            onCompleted={(summary) => {
-              if (summary.total === 0) {
+            onCompleted={(group) => {
+              if (group.totalCount === 0) {
                 showNotice("Gönderilecek uygun contact bulunamadı.", "warning");
-              } else if (summary.failed > 0) {
-                showNotice(
-                  `${summary.sent} e-posta gönderildi, ${summary.failed} gönderim başarısız oldu. Audit kaydı güncellendi.`,
-                  "warning"
-                );
               } else {
-                showNotice("Tüm e-postalar gönderildi. Audit kaydı güncellendi.");
+                showNotice(`${group.totalCount} alıcı güvenli gönderim kuyruğuna eklendi. Akışı Gönderimler sayfasından takip edebilirsiniz.`);
               }
+              setPage("dispatch");
               void loadData();
             }}
             onError={showError}
           />
         )}
+        {page === "dispatch" && <DispatchPage onError={showError} />}
         {page === "contacts" && (
           <ContactsPage
             contacts={contacts}
